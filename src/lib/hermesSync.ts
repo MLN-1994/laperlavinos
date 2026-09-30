@@ -1,10 +1,10 @@
 /**
  * hermesSync.ts
- * Lógica pura de sincronización Hermes → Supabase (hermes_erp_snapshot).
+ * Logica pura de sincronizacion Hermes -> Supabase (hermes_erp_snapshot).
  *
  * Estrategia: full-sync incremental por diferencia de conjuntos.
  *   1. Traer todos los registros de Hermes.
- *   2. Upsert bulk en Supabase (ON CONFLICT hermes_id → UPDATE).
+ *   2. Upsert bulk en Supabase (ON CONFLICT hermes_id -> UPDATE).
  *   3. Marcar activo_en_erp=false para IDs que desaparecieron de la vista.
  *
  * Sin side effects de HTTP: esta lib no hace fetch() ni usa NextResponse.
@@ -15,7 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/supabase';
 import { fetchAllHermesRows, type HermesRawRow } from '@/lib/hermesClient';
 
-// ─── Tipos ────────────────────────────────────────────────────────────────────
+// --- Tipos -------------------------------------------------------------------
 
 type SnapshotInsert = Database['public']['Tables']['hermes_erp_snapshot']['Insert'];
 
@@ -27,12 +27,17 @@ export interface SyncResult {
   error?: string;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+interface DedupResult {
+  rows: SnapshotInsert[];
+  duplicateCount: number;
+}
 
-/** Parsea y normaliza una fila cruda de Hermes. Devuelve null si el Codigo es inválido.
- *  Notas:
- *  - Hermes usa IDs negativos (ej. -100205) — son válidos.
- *  - Se descartan: 0, NaN, y valores fuera de Number.MAX_SAFE_INTEGER (pérdida de precisión JS). */
+// --- Helpers -----------------------------------------------------------------
+
+/**
+ * Parsea y normaliza una fila cruda de Hermes.
+ * Devuelve null si el Codigo es invalido.
+ */
 function parseRow(row: HermesRawRow, syncedAt: string): SnapshotInsert | null {
   const hermesId = parseInt(String(row.Codigo), 10);
   if (!Number.isFinite(hermesId) || hermesId === 0) return null;
@@ -81,7 +86,6 @@ async function deactivateMissing(
   activeIds: number[],
   syncedAt: string,
 ): Promise<number> {
-  // Obtener todos los IDs activos actuales en Supabase
   const { data: existing, error } = await supabase
     .from('hermes_erp_snapshot')
     .select('hermes_id')
@@ -91,9 +95,7 @@ async function deactivateMissing(
   if (!existing || existing.length === 0) return 0;
 
   const activeSet = new Set(activeIds);
-  const missingIds = existing
-    .map((r) => r.hermes_id)
-    .filter((id) => !activeSet.has(id));
+  const missingIds = existing.map((r) => r.hermes_id).filter((id) => !activeSet.has(id));
 
   if (missingIds.length === 0) return 0;
 
@@ -107,10 +109,32 @@ async function deactivateMissing(
   return count ?? missingIds.length;
 }
 
-// ─── Función principal exportada ──────────────────────────────────────────────
+/**
+ * Evita que Postgres falle con:
+ * "ON CONFLICT DO UPDATE command cannot affect row a second time"
+ * cuando Hermes devuelve el mismo Codigo repetido en una misma corrida.
+ */
+function dedupeByHermesId(rows: SnapshotInsert[]): DedupResult {
+  const byId = new Map<number, SnapshotInsert>();
+
+  for (const row of rows) {
+    const id = row.hermes_id;
+    if (typeof id !== 'number') continue;
+    // Si hay duplicado, nos quedamos con el ultimo registro recibido.
+    byId.set(id, row);
+  }
+
+  const dedupedRows = Array.from(byId.values());
+  return {
+    rows: dedupedRows,
+    duplicateCount: rows.length - dedupedRows.length,
+  };
+}
+
+// --- Funcion principal exportada ---------------------------------------------
 
 /**
- * Ejecuta una sincronización completa Hermes → hermes_erp_snapshot.
+ * Ejecuta una sincronizacion completa Hermes -> hermes_erp_snapshot.
  * @param supabase  Cliente Supabase con service role.
  * @param timeoutMs Timeout para la query a MySQL (default 8s).
  */
@@ -125,7 +149,7 @@ export async function runCatalogSync(
     const rawRows = await fetchAllHermesRows(timeoutMs);
     const syncedAt = new Date().toISOString();
 
-    // 2. Mapear y filtrar filas inválidas
+    // 2. Mapear y filtrar filas invalidas
     const mapped: SnapshotInsert[] = [];
     for (const row of rawRows) {
       const parsed = parseRow(row, syncedAt);
@@ -138,15 +162,22 @@ export async function runCatalogSync(
         upserted: 0,
         deactivated: 0,
         durationMs: Date.now() - start,
-        error: 'Hermes devolvió 0 productos válidos. Sync abortado para evitar desactivar todo el catálogo.',
+        error: 'Hermes devolvio 0 productos validos. Sync abortado para evitar desactivar todo el catalogo.',
       };
     }
 
-    // 3. Upsert bulk en Supabase
-    const upserted = await upsertBatched(supabase, mapped);
+    const { rows: dedupedRows, duplicateCount } = dedupeByHermesId(mapped);
+    if (duplicateCount > 0) {
+      console.warn(
+        `[hermesSync] Detectados ${duplicateCount} duplicados de Codigo en Hermes; se deduplicaron antes del upsert.`,
+      );
+    }
 
-    // 4. Desactivar productos que ya no están en Hermes
-    const activeIds = mapped.map((r) => r.hermes_id as number);
+    // 3. Upsert bulk en Supabase
+    const upserted = await upsertBatched(supabase, dedupedRows);
+
+    // 4. Desactivar productos que ya no estan en Hermes
+    const activeIds = dedupedRows.map((r) => r.hermes_id as number);
     const deactivated = await deactivateMissing(supabase, activeIds, syncedAt);
 
     return {
@@ -157,7 +188,7 @@ export async function runCatalogSync(
     };
   } catch (err) {
     return {
-      fetched: -1, // -1 indica que el error ocurrió durante el proceso (ver error)
+      fetched: -1,
       upserted: 0,
       deactivated: 0,
       durationMs: Date.now() - start,
