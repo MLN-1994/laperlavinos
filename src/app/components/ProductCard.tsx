@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CheckIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
+import { trackAddToCart } from "@/lib/metaPixel";
 
 type ProductoPublicado = {
   id: string;
@@ -31,6 +32,7 @@ export default function ProductCard({ product, addToCart }: ProductCardProps) {
   const handleAdd = () => {
     if (!hasStock) return;
     addToCart({ ...product, precio: precioFinal });
+    trackAddToCart({ id: product.id, name: product.nombre, price: precioFinal, quantity: 1 });
     setIsAdded(true);
     setTimeout(() => setIsAdded(false), 1500);
   };

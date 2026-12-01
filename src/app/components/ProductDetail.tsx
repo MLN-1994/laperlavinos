@@ -7,6 +7,7 @@ import { MapPinIcon, BuildingStorefrontIcon } from "@heroicons/react/24/outline"
 import { useCartStore } from "../../store/useCartStore";
 import { useRouter } from "next/navigation";
 import { ProductoPublicado, ProductImage } from "../../types";
+import { trackAddToCart, trackViewContent } from "@/lib/metaPixel";
 
 interface ProductDetailProps {
   product: ProductoPublicado;
@@ -48,6 +49,16 @@ export default function ProductDetail({ product, images = [] }: ProductDetailPro
     setShowFullDescription(false);
   }, [product.id]);
 
+  useEffect(() => {
+    trackViewContent({
+      id: product.id,
+      name: product.nombre,
+      price: precioFinal,
+      category: product.categoria_id ?? undefined,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product.id]);
+
   const handleBack = () => {
     if (window.history.length > 1) {
       router.back();
@@ -76,6 +87,12 @@ export default function ProductDetail({ product, images = [] }: ProductDetailPro
         stock: product.stock ?? null,
       });
     }
+    trackAddToCart({
+      id: product.id,
+      name: product.nombre,
+      price: precioFinal,
+      quantity: safeQuantity,
+    });
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   };

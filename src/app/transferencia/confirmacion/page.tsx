@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { getBankInfo } from '@/lib/transferencia';
+import PurchasePixel from './PurchasePixel';
 
 interface PageProps {
   searchParams: Promise<{ ref?: string }>;
@@ -46,6 +47,7 @@ export default async function TransferenciaConfirmacionPage({ searchParams }: Pa
 
   return (
     <main className="min-h-screen bg-neutral-50 pb-24 pt-16">
+      <PurchasePixel orderRef={order.external_reference} value={Number(order.total_amount) || 0} />
       <div className="mx-auto max-w-lg px-4">
 
         {/* ─── Cabecera ──────────────────────────────────────────── */}

@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircleIcon, XCircleIcon, ClockIcon, QuestionMarkCircleIcon } from '@heroicons/react/24/outline';
 import { useCartStore } from '@/store/useCartStore';
+import { trackPurchaseOnce } from '@/lib/metaPixel';
 
 interface OrderSummary {
   buyerName: string;
@@ -121,7 +122,17 @@ export default function ResultadoPago() {
       setLoadingSummary(true);
       fetch(`/api/orders/summary?ref=${encodeURIComponent(ref)}`)
         .then((res) => (res.ok ? res.json() : null))
-        .then((data: OrderSummary | null) => setOrderSummary(data))
+        .then((data: OrderSummary | null) => {
+          setOrderSummary(data);
+          if (data) {
+            trackPurchaseOnce(ref, data.totalAmount, {
+              currency: data.currencyId || 'ARS',
+              content_type: 'product',
+              num_items: data.items.reduce((acc, i) => acc + i.quantity, 0),
+              contents: data.items.map((i) => ({ id: i.title, quantity: i.quantity, item_price: i.unitPrice })),
+            });
+          }
+        })
         .catch(() => null)
         .finally(() => setLoadingSummary(false));
     }

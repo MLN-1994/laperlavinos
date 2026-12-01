@@ -7,6 +7,7 @@ import { XMarkIcon, TrashIcon, ShoppingBagIcon, ChevronDownIcon, MapPinIcon, Bui
 import type { CheckoutBuyerInput } from '@/types/mercadopago';
 import { SiMercadopago, SiVisa, SiMastercard, SiAmericanexpress } from 'react-icons/si';
 import { getShippingCost, FREE_SHIPPING_THRESHOLD } from '@/lib/shipping';
+import { trackInitiateCheckout } from '@/lib/metaPixel';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -182,6 +183,13 @@ export default function CartDrawer({ isOpen, setIsOpen }: CartDrawerProps) {
   };
   };
 
+  const trackCheckout = (paymentMethod: string) => {
+    trackInitiateCheckout(
+      cart.map((item) => ({ id: item.id, name: item.name, price: item.price, quantity: item.quantity })),
+      paymentMethod,
+    );
+  };
+
   const handleCheckout = async () => {
     if (cart.length === 0 || checkoutLoading) return;
 
@@ -192,6 +200,7 @@ export default function CartDrawer({ isOpen, setIsOpen }: CartDrawerProps) {
       return;
     }
 
+    trackCheckout('mercadopago');
     setCheckoutLoading(true);
     setCheckoutError(null);
 
@@ -232,6 +241,7 @@ export default function CartDrawer({ isOpen, setIsOpen }: CartDrawerProps) {
       return;
     }
 
+    trackCheckout('openpay');
     setOpenPayLoading(true);
     setCheckoutError(null);
 
@@ -269,6 +279,7 @@ export default function CartDrawer({ isOpen, setIsOpen }: CartDrawerProps) {
       return;
     }
 
+    trackCheckout('transferencia');
     setTransferLoading(true);
     setCheckoutError(null);
 
