@@ -5,10 +5,29 @@ on:
     - cron: '*/15 * * * *'  # Cada 15 minutos (UTC)
   workflow_dispatch:          # También permite correrlo manualmente desde GitHub
 
+permissions:
+  contents: read
+  actions: write   # necesario para el keepalive
+
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      # GitHub desactiva los workflows programados tras 60 días sin commits.
+      # Una vez por día (03:00-03:14 UTC) o al correrlo a mano, re-habilitamos
+      # este workflow vía API, lo que reinicia ese contador de inactividad.
+      - name: Keepalive (evitar desactivación por inactividad)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date -u +%H)" = "03" -a "$(date -u +%M)" -lt 15 ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/catalog-sync.yml/enable"
+            echo "Keepalive OK"
+          else
+            echo "Keepalive: no corresponde en esta ejecución"
+          fi
+
       - name: Trigger catalog sync
         continue-on-error: true
         run: |
