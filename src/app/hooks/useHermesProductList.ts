@@ -86,17 +86,42 @@ export function useHermesProductList() {
     return matchText && matchGroup;
   }, [search, group]);
 
+  // Productos publicados que ya no existen en Hermes. Los visibles en la tienda van
+  // primero y los ocultos al final. Si Hermes no respondió no se calcula nada:
+  // todos los publicados parecerían dados de baja.
+  const catalogProducts = useMemo(() => {
+    if (hermesProducts.length === 0) return hermesProducts;
+
+    const hermesIds = new Set(hermesProducts.map((product) => product.hermes_id));
+    const visibles: HermesProduct[] = [];
+    const ocultos: HermesProduct[] = [];
+
+    for (const product of publishedProducts) {
+      if (product.hermes_id == null || hermesIds.has(product.hermes_id)) continue;
+      (product.activo === false ? ocultos : visibles).push({
+        hermes_id: product.hermes_id,
+        nombre: product.nombre,
+        descripcion: product.descripcion,
+        precio: product.precio,
+        stock: null,
+        fuera_de_hermes: true,
+      });
+    }
+
+    return [...visibles, ...hermesProducts, ...ocultos];
+  }, [hermesProducts, publishedProducts]);
+
   const filteredProducts = useMemo(() => {
     if (tab === 'todos') {
-      return hermesProducts.filter(filterFn);
+      return catalogProducts.filter(filterFn);
     }
 
     if (tab === 'publicados') {
-      return hermesProducts.filter((product) => isPublished(product.hermes_id)).filter(filterFn);
+      return catalogProducts.filter((product) => isPublished(product.hermes_id)).filter(filterFn);
     }
 
-    return hermesProducts.filter((product) => isDestacado(product.hermes_id)).filter(filterFn);
-  }, [hermesProducts, tab, filterFn, isPublished, isDestacado]);
+    return catalogProducts.filter((product) => isDestacado(product.hermes_id)).filter(filterFn);
+  }, [catalogProducts, tab, filterFn, isPublished, isDestacado]);
 
   // Total de productos filtrados y total de páginas
   const totalFiltered = filteredProducts.length;

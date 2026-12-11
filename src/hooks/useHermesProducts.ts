@@ -11,6 +11,8 @@ export interface HermesProduct {
   categoria?: string;
   categoria_id?: string | null;
   imagen_url?: string | null;
+  /** Publicado en la web, pero dado de baja en Hermes. */
+  fuera_de_hermes?: boolean;
 }
 
 export function useHermesProducts() {

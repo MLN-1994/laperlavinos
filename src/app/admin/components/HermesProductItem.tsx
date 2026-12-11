@@ -106,9 +106,15 @@ const HermesProductItem: React.FC<HermesProductItemProps> = ({
             {published && !isActivo && (
               <span className="rounded-sm bg-neutral-200 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">Oculto</span>
             )}
-            <span className={`rounded-sm px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] ${hasStock ? 'bg-[#a68a5c]/15 text-neutral-600' : 'bg-neutral-100 text-neutral-400'}`}>
-              {hasStock ? `Stock ${stock}` : 'Sin stock'}
-            </span>
+            {product.fuera_de_hermes ? (
+              <span className="rounded-sm bg-amber-100 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-700">
+                Ya no está en Hermes
+              </span>
+            ) : (
+              <span className={`rounded-sm px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] ${hasStock ? 'bg-[#a68a5c]/15 text-neutral-600' : 'bg-neutral-100 text-neutral-400'}`}>
+                {hasStock ? `Stock ${stock}` : 'Sin stock'}
+              </span>
+            )}
             {product.grupo ? (
               <span className="rounded-sm bg-neutral-100 px-2.5 py-1 text-[11px] font-medium text-neutral-500">
                 {product.grupo}
